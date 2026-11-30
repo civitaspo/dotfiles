@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Start coding agents in new Rex panes and exchange files with them.
+# A run directory is the whole contract: brief.md goes in, report.md comes out.
+set -euo pipefail
+
+root="${REX_DELEGATE_DIR:-${TMPDIR:-/tmp}/rex-delegate}"
+
+die() {
+  printf 'rex-delegate: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat >&2 <<'EOF'
+Usage:
+  rex-delegate spawn --agent CLI [--label NAME] [--cwd DIR] [--split DIRECTION] [BRIEF_FILE] [-- CLI_ARGS...]
+  rex-delegate wait [--for SECONDS] RUN...
+  rex-delegate send RUN [MESSAGE_FILE]
+
+BRIEF_FILE and MESSAGE_FILE default to stdin. spawn prints the run directory.
+wait prints one line per run and exits 0 when every run has a report, 1 when an
+agent exited without one, and 2 when SECONDS (default 600) pass first.
+EOF
+  exit 64
+}
+
+need_rex() {
+  [[ -n "${REX_BLOCK:-}" ]] ||
+    die 'REX_BLOCK is not set. Run inside a Rex terminal (start Codex with --no-daemon).'
+}
+
+spawn() {
+  local agent='' label='' cwd="$PWD" split='' brief='-'
+  local -a agent_args=()
+  while (($#)); do
+    case "$1" in
+      --agent) agent="${2:?}" && shift 2 ;;
+      --label) label="${2:?}" && shift 2 ;;
+      --cwd) cwd="${2:?}" && shift 2 ;;
+      --split) split="${2:?}" && shift 2 ;;
+      --)
+        shift
+        agent_args=("$@")
+        break
+        ;;
+      -*) usage ;;
+      *) brief="$1" && shift ;;
+    esac
+  done
+  [[ -n "$agent" ]] || usage
+  need_rex
+  local bin
+  bin="$(command -v "$agent")" || die "$agent is not on PATH."
+  label="${label:-$agent}"
+
+  mkdir -p "$root"
+  local run
+  run="$(mktemp -d "$root/$(date +%Y%m%d-%H%M%S)-${label//[^A-Za-z0-9_-]/-}.XXXXXX")"
+  # Permission rules match the resolved path, and macOS temp paths are symlinks.
+  run="$(cd "$run" && pwd -P)"
+  cat -- "$brief" >"$run/brief.md"
+  [[ -s "$run/brief.md" ]] || die 'The brief is empty.'
+  cat >"$run/kickoff.txt" <<EOF
+Another coding agent started you to do one task. Read $run/brief.md and do what it asks. When you finish or cannot continue, write your full report to $run/report.md. The requester reads only that file and cannot see this chat, so put every result and open question there.
+EOF
+
+  # Each CLI takes the prompt as its last argument, and each agent needs to
+  # write the report outside its workspace. Claude Code asks whether to trust
+  # an --add-dir directory, so it gets permission rules for the run instead.
+  local -a command=("$bin")
+  case "$agent" in
+    claude)
+      command+=(${agent_args[@]+"${agent_args[@]}"} --settings
+        "$(jq -cn --arg run "$run" '{permissions: {allow: ["Read(/\($run)/**)", "Edit(/\($run)/**)"]}}')" --)
+      ;;
+    codex) command+=(--no-daemon --add-dir "$run" ${agent_args[@]+"${agent_args[@]}"}) ;;
+    *) command+=(${agent_args[@]+"${agent_args[@]}"}) ;;
+  esac
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'export PATH=%q REX_DELEGATE_RUN=%q\n' "$PATH" "$run"
+    printf 'exec'
+    printf ' %q' "${command[@]}"
+    # shellcheck disable=SC2016 # The launcher expands this, not this script.
+    printf ' "$(cat %q)"\n' "$run/kickoff.txt"
+  } >"$run/launch"
+  chmod +x "$run/launch"
+
+  local -a place=(run)
+  [[ -z "$split" ]] || place=(split -b "$REX_BLOCK" "--split=$split")
+  local created
+  created="$(rex "${place[@]}" -c "$cwd" --label "$label" --focus=false --keep-open --json -- "$run/launch")" ||
+    die 'Rex could not create the pane.'
+  jq -er '.block_ids[0]' <<<"$created" >"$run/block" || die 'Rex returned no block ID.'
+  printf '%s\n' "$run"
+}
+
+# Prints done, exited, or running for one run.
+state() {
+  local run="$1" process
+  if [[ -s "$run/report.md" ]]; then
+    printf 'done'
+  elif process="$(rex block call -b "$(<"$run/block")" process 2>/dev/null)" &&
+    jq -e '.last_exit == null' <<<"$process" >/dev/null; then
+    printf 'running'
+  else
+    printf 'exited'
+  fi
+}
+
+wait_runs() {
+  local limit=600
+  if [[ "${1:-}" == --for ]]; then
+    limit="${2:?}"
+    shift 2
+  fi
+  (($#)) || usage
+  local run
+  for run in "$@"; do
+    [[ -f "$run/block" ]] || die "$run is not a run directory."
+  done
+  local deadline=$((SECONDS + limit)) pending=1 status=0
+  while ((pending)); do
+    pending=0 status=0
+    for run in "$@"; do
+      case "$(state "$run")" in
+        running) pending=1 ;;
+        exited) status=1 ;;
+      esac
+    done
+    if ((pending)); then
+      ((SECONDS < deadline)) || break
+      sleep "${REX_DELEGATE_POLL:-2}"
+    fi
+  done
+  # A report seen on the first poll may still be mid-write.
+  sleep "${REX_DELEGATE_SETTLE:-1}"
+  for run in "$@"; do
+    case "$(state "$run")" in
+      'done') printf 'done %s\n' "$run/report.md" ;;
+      exited) printf 'exited %s\n' "$run" ;;
+      running) printf 'running %s\n' "$run" ;;
+    esac
+  done
+  ((pending)) && return 2
+  return "$status"
+}
+
+send() {
+  (($# >= 1)) || usage
+  local run="$1" message="${2:--}"
+  [[ -f "$run/block" ]] || die "$run is not a run directory."
+  local n=1
+  while [[ -e "$run/message-$n.md" ]]; do n=$((n + 1)); done
+  cat -- "$message" >"$run/message-$n.md"
+  [[ -s "$run/message-$n.md" ]] || die 'The message is empty.'
+  [[ ! -e "$run/report.md" ]] || mv "$run/report.md" "$run/report-$n.md"
+  local block
+  block="$(<"$run/block")"
+  # Rex types text literally and a newline submits, so the message travels as a file.
+  rex send -b "$block" "Read $run/message-$n.md and do what it asks. Then write your full report to $run/report.md."
+  rex send-key -b "$block" enter
+}
+
+case "${1:-}" in
+  spawn) shift && spawn "$@" ;;
+  wait) shift && wait_runs "$@" ;;
+  send) shift && send "$@" ;;
+  *) usage ;;
+esac

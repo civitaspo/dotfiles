@@ -53,9 +53,11 @@ other private context. Such configuration belongs in the private repository
 `civitaspo/dotfiles-private`, which supplies `~/.aws/config`,
 `~/.ssh/config.d/`, `~/.snowsql/config`, and every directory under private
 `config/` into `~/.config/` (for example `~/.config/deck/` and
-`~/.config/herdr-linear-agent/`). Public OSS setup skills live under `skills/`
-in this repository. Personal skills live in the private repository under
-`skills/`. `mise run skills` installs both repositories and the official skill
+`~/.config/herdr-linear-agent/`). Public skills live under `skills/` in this
+repository: OSS setup, `rex-delegate` (one coding agent starts another in a
+Rex pane and reads its report), and `pstack-host` (translates pstack's Cursor
+terms for Claude Code and Codex, without changing pstack). Personal skills
+live in the private repository under `skills/`. `mise run skills` installs both repositories and the official skill
 repositories with the `skills` CLI into `~/.agents/skills/` and each agent's
 skill directory.
 The on-demand Snowflake catalog comes from the mise-managed CoCo CLI
