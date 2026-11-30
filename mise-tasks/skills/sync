@@ -15,7 +15,8 @@ SOURCES = [
   'backnotprop/plannotator/apps/skills/extra',
   'nanaism/yomiyasu',
   'herdrdev/herdr/skills/herdr',
-  'mattpocock/skills'
+  'mattpocock/skills',
+  'cp-20/slide-craft'
 ].freeze
 
 def capture(*command)
