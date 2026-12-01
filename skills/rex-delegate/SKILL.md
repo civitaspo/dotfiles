@@ -7,7 +7,7 @@ description: Delegate work to another coding agent (Claude Code, Codex, or any a
 
 A **run** is one agent in its own Rex pane plus one directory. You write `brief.md` into the run, the agent writes `report.md` back. The agent never sees your conversation and you never see its chat, so the two files carry everything.
 
-`scripts/rex-delegate` beside this file does the work. Call it by absolute path. It needs a Rex terminal (`REX_BLOCK` set) and `jq`.
+`scripts/rex-delegate` beside this file does the work. Call it by absolute path. It needs a Rex terminal (`REX_BLOCK` set).
 
 ## Steps
 
@@ -19,7 +19,7 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    rex-delegate spawn --agent claude --label impl --cwd "$worktree" brief.md -- --model opus --effort high
    ```
 
-   `--agent` is the CLI to start. Everything after `--` goes to that CLI unchanged, so models and permission modes are chosen there (`claude --help`, `codex --help`). Codex takes effort as `-c model_reasoning_effort=high`. The pane opens as a background tab in your Rex session. `--split right` (or `left`, `above`, `below`) places it beside your pane.
+   `--agent` is the CLI to start. Everything after `--` goes to that CLI unchanged, so models and permission modes are chosen there (`claude --help`, `codex --help`). Codex takes effort as `-c model_reasoning_effort=high`. The first pane opens to the right of yours and later ones stack below it, with focus left where it is. For more agents than fit in one column, add `--tab` to give each its own tab.
 
    Spawn every run of a fan-out before waiting on any. Agents that write to the same checkout need separate worktrees. Pass each one with `--cwd`.
 3. **Wait** on all the runs with one command.
