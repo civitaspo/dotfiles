@@ -1,0 +1,179 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Start coding agents in Rex panes and exchange files with them.
+# A run directory is the whole contract: brief.md goes in, report.md comes out.
+
+require 'json'
+require 'open3'
+require 'optparse'
+require 'tmpdir'
+
+ROOT = ENV['REX_DELEGATE_DIR'] || File.join(Dir.tmpdir, 'rex-delegate')
+POLL = Float(ENV['REX_DELEGATE_POLL'] || 2)
+SETTLE = Float(ENV['REX_DELEGATE_SETTLE'] || 1)
+USAGE = <<~TEXT
+  Usage:
+    rex-delegate spawn --agent CLI [--label NAME] [--cwd DIR] [--tab] [BRIEF_FILE] [-- CLI_ARGS...]
+    rex-delegate wait [--for SECONDS] RUN...
+    rex-delegate send RUN [MESSAGE_FILE]
+
+  BRIEF_FILE and MESSAGE_FILE default to stdin. spawn prints the run directory.
+  wait prints one line per run and exits 0 when every run has a report, 1 when an
+  agent exited without one, and 2 when SECONDS (default 600) pass first.
+TEXT
+
+def rex(*args)
+  out, err, status = Open3.capture3('rex', *args)
+  [out, err, status.success?]
+rescue Errno::ENOENT
+  abort 'rex-delegate: rex is not on PATH.'
+end
+
+def rex!(*args)
+  out, err, ok = rex(*args)
+  abort "rex-delegate: rex #{args.first} failed: #{err.strip}" unless ok
+  out
+end
+
+def which(name)
+  ENV.fetch('PATH', '').split(File::PATH_SEPARATOR)
+     .map { |dir| File.join(dir, name) }
+     .find { |path| File.file?(path) && File.executable?(path) }
+end
+
+def text_from(path)
+  text = path ? File.read(path) : $stdin.read
+  abort 'rex-delegate: the input is empty.' if text.strip.empty?
+  text
+end
+
+def block_of(run)
+  JSON.parse(File.read(File.join(run, 'run.json'))).fetch('block')
+rescue Errno::ENOENT, Errno::ENOTDIR
+  abort "rex-delegate: #{run} is not a run directory."
+end
+
+# nil once the pane is closed.
+def process_of(block)
+  out, _, ok = rex('block', 'call', '-b', block, 'process')
+  JSON.parse(out) if ok
+end
+
+# The newest pane this caller started that is still open.
+def open_sibling(parent)
+  Dir[File.join(ROOT, '*', 'run.json')].sort.reverse.each do |path|
+    meta = JSON.parse(File.read(path))
+    return meta['block'] if meta['parent'] == parent && process_of(meta['block'])
+  end
+  nil
+end
+
+# Each CLI takes the prompt as its last argument, and each agent must be able to
+# write the report outside its workspace. Claude Code asks whether to trust an
+# --add-dir directory, so it gets permission rules for the run instead.
+def agent_command(agent, bin, cli_args, run, kickoff)
+  case agent
+  when 'claude'
+    settings = { permissions: { allow: ["Read(/#{run}/**)", "Edit(/#{run}/**)"] } }
+    [bin, *cli_args, '--settings', JSON.generate(settings), '--', kickoff]
+  when 'codex'
+    [bin, '--no-daemon', '--add-dir', run, *cli_args, kickoff]
+  else
+    [bin, *cli_args, kickoff]
+  end
+end
+
+def spawn_run(argv)
+  cut = argv.index('--')
+  cli_args = cut ? argv.slice!(cut..-1).drop(1) : []
+  options = { cwd: Dir.pwd }
+  OptionParser.new do |parser|
+    parser.on('--agent CLI')
+    parser.on('--label NAME')
+    parser.on('--cwd DIR')
+    parser.on('--tab')
+  end.parse!(argv, into: options)
+  agent = options[:agent] or abort USAGE
+  label = options[:label] || agent
+  parent = ENV['REX_BLOCK'].to_s
+  if parent.empty?
+    abort 'rex-delegate: REX_BLOCK is not set. Run inside a Rex terminal (start Codex with --no-daemon).'
+  end
+  bin = which(agent) or abort "rex-delegate: #{agent} is not on PATH."
+  brief = text_from(argv.first)
+
+  Dir.mkdir(ROOT) unless Dir.exist?(ROOT)
+  stamp = Time.now.strftime('%Y%m%d-%H%M%S')
+  # Permission rules match the resolved path, and macOS temp paths are symlinks.
+  run = File.realpath(Dir.mktmpdir("#{stamp}-#{label.gsub(/[^\w-]/, '-')}.", ROOT))
+  File.write(File.join(run, 'brief.md'), brief)
+  kickoff = "Another coding agent started you to do one task. Read #{run}/brief.md and do what it asks. " \
+            "When you finish or cannot continue, write your full report to #{run}/report.md. " \
+            'The requester reads only that file and cannot see this chat, so put every result and open question there.'
+
+  # The first pane sits right of the caller. Later ones stack below it, so the
+  # caller's pane keeps its width.
+  place =
+    if options[:tab]
+      ['run']
+    elsif (sibling = open_sibling(parent))
+      ['split', '-b', sibling, '--split=below']
+    else
+      ['split', '-b', parent, '--split=right']
+    end
+  created = rex!(*place, '-c', options[:cwd], '--label', label, '--focus=false', '--keep-open', '--json',
+                 '--', *agent_command(agent, bin, cli_args, run, kickoff))
+  block = JSON.parse(created).fetch('block_ids').first
+  File.write(File.join(run, 'run.json'), JSON.generate(block: block, parent: parent, agent: agent))
+  puts run
+end
+
+def state(run)
+  return 'done' if File.size?(File.join(run, 'report.md'))
+
+  process = process_of(block_of(run))
+  process && process['last_exit'].nil? ? 'running' : 'exited'
+end
+
+def wait_runs(argv)
+  limit = 600
+  OptionParser.new { |parser| parser.on('--for SECONDS', Integer) { |value| limit = value } }.parse!(argv)
+  abort USAGE if argv.empty?
+  argv.each { |run| block_of(run) }
+  now = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
+  deadline = now.call + limit
+  states = argv.map { |run| state(run) }
+  while states.include?('running') && now.call < deadline
+    sleep POLL
+    states = argv.map { |run| state(run) }
+  end
+  sleep SETTLE # A report seen as soon as it appears may still be mid-write.
+  argv.zip(states).each do |run, run_state|
+    puts run_state == 'done' ? "done #{File.join(run, 'report.md')}" : "#{run_state} #{run}"
+  end
+  exit 2 if states.include?('running')
+  exit 1 if states.include?('exited')
+end
+
+def send_message(argv)
+  run = argv.shift or abort USAGE
+  block = block_of(run)
+  text = text_from(argv.first)
+  turn = 1
+  turn += 1 while File.exist?(File.join(run, "message-#{turn}.md"))
+  File.write(File.join(run, "message-#{turn}.md"), text)
+  report = File.join(run, 'report.md')
+  File.rename(report, File.join(run, "report-#{turn}.md")) if File.exist?(report)
+  # Rex types text literally and a newline submits it, so the message travels as a file.
+  rex!('send', '-b', block,
+       "Read #{run}/message-#{turn}.md and do what it asks. Then write your full report to #{report}.")
+  rex!('send-key', '-b', block, 'enter')
+end
+
+case ARGV.shift
+when 'spawn' then spawn_run(ARGV)
+when 'wait' then wait_runs(ARGV)
+when 'send' then send_message(ARGV)
+else abort USAGE
+end
