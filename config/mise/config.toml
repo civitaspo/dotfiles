@@ -20,10 +20,10 @@ trusted_config_paths = ["~/.config/herdr/plugins"]
 
 [tools]
 # --- Language runtimes ------------------------------------------------------
-python = "3.15.2"
-node = "26.13.1"
-go = "1.27.4"
-"aqua:hashicorp/terraform" = "1.17.2"
+python = "3.15.3"
+node = "26.15.0"
+go = "1.27.5"
+"aqua:hashicorp/terraform" = "1.17.3"
 "aqua:F1bonacc1/process-compose" = "1.124.0"
 "aqua:grafana/k6" = "2.4.0"
 # Ruby versions are managed by rv instead of mise's core Ruby backend.
@@ -38,7 +38,7 @@ java = "temurin-21"
 # vfox short name fails under Renovate's MISE_SAFE=1 lock --bump. Version bumps
 # come from renovate.json's custom manager + Homebrew cask API. A bump rewrites
 # the lock entry's macOS arm64 checksum from that API's top-level sha256.
-"aqua:1password/cli" = "2.42.0"
+"aqua:1password/cli" = "2.43.0"
 aqua = "latest"
 "aqua:marp-team/marp-cli" = "latest"
 # pnpm via npm (aqua-registry's pnpm asset name does not match upstream on macOS).
@@ -61,7 +61,7 @@ aqua = "latest"
 "aqua:git-lfs/git-lfs" = "3.8.1"
 "aqua:max-sixty/worktrunk" = "latest"
 "github:git-ecosystem/git-credential-manager" = "latest"
-"aqua:stunnel/static-curl" = "8.23.0-1"
+"aqua:stunnel/static-curl" = "8.24.0"
 "aqua:mas-cli/mas" = "7.0.0"
 "aqua:x-motemen/ghq" = "latest"
 "aqua:jqlang/jq" = "latest"
