@@ -19,7 +19,7 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    rex-delegate spawn --agent claude --label impl --cwd "$worktree" brief.md -- --model opus --effort high
    ```
 
-   `--agent` is the CLI to start. Everything after `--` goes to that CLI unchanged, so models and permission modes are chosen there (`claude --help`, `codex --help`). Codex takes effort as `-c model_reasoning_effort=high`. The first pane opens to the right of yours and later ones stack below it, with focus left where it is. For more agents than fit in one column, add `--tab` to give each its own tab.
+   `--agent` is the CLI to start. Everything after `--` goes to that CLI unchanged, so models and permission modes are chosen there (`claude --help`, `codex --help`). Codex takes effort as `-c model_reasoning_effort=high`. Use split blocks in the caller’s tab for one or two simultaneous agents. The first opens to the right and the second below it. For three or more, pass `--tab` to every spawn so each agent gets a full tab. Honor an explicit layout request. Both modes preserve focus and create one block per run.
 
    Spawn every run of a fan-out before waiting on any. Agents that write to the same checkout need separate worktrees. Pass each one with `--cwd`.
 3. **Wait** on all the runs with one command.
@@ -28,7 +28,7 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    rex-delegate wait --for 600 "$run1" "$run2"
    ```
 
-   It prints one line per run and exits `0` when every run has a report. In Claude Code, start it as a background command and carry on with other work. Exit `2` means time ran out with runs still `running`: capture each such pane (`rex capture -b "$(cat "$run/block")" --trim | tail -30`). An agent that is still working gets another `wait`. An agent stopped at a trust or permission prompt needs the user: tell them which pane is waiting. Exit `1` means a run printed `exited`: its agent ended with no report, and the capture shows why.
+   It prints one line per run and exits `0` when every run has a report. In Claude Code, start it as a background command and carry on with other work. Exit `2` means time ran out with runs still `running`: capture each such pane (`rex capture -b "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("block")' "$run/run.json")" --trim | tail -30`). An agent that is still working gets another `wait`. An agent stopped at a trust or permission prompt needs the user: tell them which pane is waiting. Exit `1` means a run printed `exited`: its agent ended with no report, and the capture shows why.
 4. **Read each `report.md`** and check its claims against the files before you rely on them. The report is the agent's own account.
 5. **Follow up or close.** To continue with an agent that holds state worth keeping, send it another message and wait again. The previous report moves to `report-N.md`.
 
@@ -36,4 +36,4 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    rex-delegate send "$run" message.md
    ```
 
-   When a run is finished, leave its pane open for the user unless they asked for cleanup (`rex block close "$(cat "$run/block")"`).
+   After verifying the final report and completing any follow-ups, the caller must run `rex-delegate close "$run"` for each finished run, unless the user explicitly asks to keep it open. This closes the recorded block in either layout and preserves the report. Apply this rule for both Codex and Claude Code.
