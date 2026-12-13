@@ -75,7 +75,7 @@ class RexDelegateTest < Minitest::Test
     run = spawn!('--agent', 'claude', '--label', 'my review', '--cwd', '/work', brief, '--', '--model', 'opus')
 
     assert_equal "Review the change.\n", File.read(File.join(run, 'brief.md'))
-    assert_equal({ 'block' => 'block:1', 'parent' => 'block:self', 'agent' => 'claude' },
+    assert_equal({ 'block' => 'block:1', 'parent' => 'block:self', 'agent' => 'claude', 'layout' => 'split' },
                  JSON.parse(File.read(File.join(run, 'run.json'))))
     *rex_args, settings, separator, kickoff = calls.first
     assert_equal ['split', '-b', 'block:self', '--split=right', '-c', '/work', '--label', 'my review',

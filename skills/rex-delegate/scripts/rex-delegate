@@ -17,6 +17,7 @@ USAGE = <<~TEXT
     rex-delegate spawn --agent CLI [--label NAME] [--cwd DIR] [--tab] [BRIEF_FILE] [-- CLI_ARGS...]
     rex-delegate wait [--for SECONDS] RUN...
     rex-delegate send RUN [MESSAGE_FILE]
+    rex-delegate close RUN...
 
   BRIEF_FILE and MESSAGE_FILE default to stdin. spawn prints the run directory.
   wait prints one line per run and exits 0 when every run has a report, 1 when an
@@ -64,7 +65,7 @@ end
 def open_sibling(parent)
   Dir[File.join(ROOT, '*', 'run.json')].sort.reverse.each do |path|
     meta = JSON.parse(File.read(path))
-    return meta['block'] if meta['parent'] == parent && process_of(meta['block'])
+    return meta['block'] if meta['parent'] == parent && meta['layout'] == 'split' && process_of(meta['block'])
   end
   nil
 end
@@ -125,7 +126,8 @@ def spawn_run(argv)
   created = rex!(*place, '-c', options[:cwd], '--label', label, '--focus=false', '--keep-open', '--json',
                  '--', *agent_command(agent, bin, cli_args, run, kickoff))
   block = JSON.parse(created).fetch('block_ids').first
-  File.write(File.join(run, 'run.json'), JSON.generate(block: block, parent: parent, agent: agent))
+  layout = options[:tab] ? 'tab' : 'split'
+  File.write(File.join(run, 'run.json'), JSON.generate(block: block, parent: parent, agent: agent, layout: layout))
   puts run
 end
 
@@ -175,5 +177,8 @@ case ARGV.shift
 when 'spawn' then spawn_run(ARGV)
 when 'wait' then wait_runs(ARGV)
 when 'send' then send_message(ARGV)
+when 'close'
+  abort USAGE if ARGV.empty?
+  ARGV.each { |run| rex!('block', 'close', block_of(run)) }
 else abort USAGE
 end

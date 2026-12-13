@@ -20,6 +20,8 @@ Every agent pstack tells you to start is a **rex-delegate** run: a `Task` subage
 | `environment: "cloud"`, `cloud_base_branch` | A local run in its own git worktree, created from that branch |
 | Resume a subagent | `rex-delegate send` to its run |
 
+Follow rex-delegate’s layout rule for each fan-out (split for one or two agents, dedicated tabs for three or more). After the final review or follow-up, the host runs `rex-delegate close` on each finished run unless the user requested an open pane.
+
 ## Models
 
 Cursor applies `~/.cursor/rules/pstack-models.mdc` automatically. Here, read that file yourself when a skill names it. A missing file or line means the skill's default.
