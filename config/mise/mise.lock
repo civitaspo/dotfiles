@@ -480,14 +480,14 @@ url = "https://github.com/anthropics/claude-code/releases/download/v2.1.332/clau
 url_api = "https://api.github.com/repos/anthropics/claude-code/releases/assets/789036291"
 
 [[tools.codex]]
-version = "0.169.0"
+version = "0.177.3"
 backend = "aqua:openai/codex"
 
 [tools.codex."platforms.macos-arm64"]
-checksum = "sha256:8a232260df7a12c5e83e0b4b7659e1c8d9259b41942517bc0068d8ab55c36461"
+checksum = "sha256:5cd7fc4752b7f9043fcbbf006ebe3bc733c7171ee5cdbf116fd43df1949b9736"
 checksum_source = "mise-versions"
-url = "https://github.com/openai/codex/releases/download/rust-v0.169.0/codex-package-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/openai/codex/releases/assets/742912926"
+url = "https://github.com/openai/codex/releases/download/rust-v0.177.3/codex-package-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/openai/codex/releases/assets/867707702"
 
 [[tools."github:backnotprop/plannotator"]]
 version = "0.29.5"
