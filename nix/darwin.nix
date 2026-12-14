@@ -36,6 +36,10 @@
     };
 
     defaults = {
+      CustomUserPreferences = {
+        "com.google.Chrome".DefaultBrowserSettingEnabled = false;
+        "com.google.chrome.for.testing".DefaultBrowserSettingEnabled = false;
+      };
       LaunchServices.LSQuarantine = false;
       NSGlobalDomain = {
         AppleICUForce24HourTime = true;
