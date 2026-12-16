@@ -16,7 +16,8 @@ SOURCES = [
   'nanaism/yomiyasu',
   'herdrdev/herdr/skills/herdr',
   'mattpocock/skills',
-  'cp-20/slide-craft'
+  'cp-20/slide-craft',
+  'emilkowalski/skills'
 ].freeze
 
 def capture(*command)
