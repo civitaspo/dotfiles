@@ -22,6 +22,8 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    `--agent` is the CLI to start. Everything after `--` goes to that CLI unchanged, so models and permission modes are chosen there (`claude --help`, `codex --help`). Codex takes effort as `-c model_reasoning_effort=high`. Use split blocks in the caller’s tab for one or two simultaneous agents. The first opens to the right and the second below it. For three or more, pass `--tab` to every spawn so each agent gets a full tab. Honor an explicit layout request. Both modes preserve focus and create one block per run.
 
    Spawn every run of a fan-out before waiting on any. Agents that write to the same checkout need separate worktrees. Pass each one with `--cwd`.
+
+   A few seconds after each spawn, capture its pane once (the command in step 3). A wrong model name or flag shows up there as an error or a reconnect loop, while `wait` keeps reporting `running` until it times out. Close that run and respawn it with the fix.
 3. **Wait** in the background. Use one `wait` for runs whose results you only use together. When you can act on each result alone, start one `wait` per run, so a stalled run does not hold back the finished ones.
 
    ```sh
