@@ -18,6 +18,13 @@ class RexDelegateTest < Minitest::Test
     when 'run', 'split'
       File.write(calls, JSON.generate(ARGV) + "\\n", mode: 'a')
       puts JSON.generate(block_ids: ["block:\#{File.readlines(calls).size}"])
+    when 'capture'
+      history = File.readlines(calls).map { |line| JSON.parse(line) }
+      enters = history.count { |call| call.first == 'send-key' }
+      abort 'capture failed' if ENV['FAIL_CAPTURE'] && enters.positive?
+      exit if ENV['HIDE_PROMPT']
+      puts history.reverse.find { |call| call.first == 'send' }.last.split
+      puts 'working' if enters >= Integer(ENV.fetch('ACCEPT_AFTER', '1'))
     when 'block'
       path = File.join(ENV.fetch('PROCESSES'), ARGV[3])
       exit 1 unless File.exist?(path)
@@ -37,6 +44,7 @@ class RexDelegateTest < Minitest::Test
     @env = {
       'PATH' => "#{bin}:#{ENV.fetch('PATH')}", 'REX_BLOCK' => 'block:self',
       'CALLS' => File.join(@dir, 'calls'), 'PROCESSES' => File.join(@dir, 'processes'),
+      'REX_DELEGATE_SUBMIT_WAIT' => '0', 'REX_DELEGATE_SUBMIT_PAUSE' => '0',
       'REX_DELEGATE_DIR' => File.join(@dir, 'runs'), 'REX_DELEGATE_POLL' => '0', 'REX_DELEGATE_SETTLE' => '0'
     }
   end
@@ -146,5 +154,36 @@ class RexDelegateTest < Minitest::Test
     assert_equal [['send', '-b', 'block:1', "Read #{run}/message-1.md and do what it asks. " \
                                             "Then write your full report to #{run}/report.md."],
                   ['send-key', '-b', 'block:1', 'enter']], calls.drop(1)
+  end
+
+  def test_send_retries_a_dropped_enter
+    run = spawn!('--agent', 'codex')
+    _, status, err = delegate('send', run, stdin: 'Retry', env: { 'ACCEPT_AFTER' => '2' })
+    assert_equal 0, status, err
+    assert_equal 2, calls.count { |call| call.first == 'send-key' }
+  end
+
+  def test_send_stops_after_three_attempts
+    run = spawn!('--agent', 'codex')
+    _, status, err = delegate('send', run, stdin: 'Retry', env: { 'ACCEPT_AFTER' => '4' })
+    assert_equal 1, status
+    assert_includes err, 'unsent'
+    assert_equal 3, calls.count { |call| call.first == 'send-key' }
+  end
+
+  def test_send_requires_a_visible_prompt
+    run = spawn!('--agent', 'codex')
+    _, status, err = delegate('send', run, stdin: 'Retry', env: { 'HIDE_PROMPT' => '1' })
+    assert_equal 1, status
+    assert_includes err, 'prompt not visible'
+    refute calls.any? { |call| call.first == 'send-key' }
+  end
+
+  def test_send_reports_capture_failure_after_enter
+    run = spawn!('--agent', 'codex')
+    _, status, err = delegate('send', run, stdin: 'Retry', env: { 'FAIL_CAPTURE' => '1' })
+    assert_equal 1, status
+    assert_includes err, 'capture failed'
+    assert_equal 1, calls.count { |call| call.first == 'send-key' }
   end
 end

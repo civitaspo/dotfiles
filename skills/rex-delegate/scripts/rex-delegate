@@ -12,6 +12,9 @@ require 'tmpdir'
 ROOT = ENV['REX_DELEGATE_DIR'] || File.join(Dir.tmpdir, 'rex-delegate')
 POLL = Float(ENV['REX_DELEGATE_POLL'] || 2)
 SETTLE = Float(ENV['REX_DELEGATE_SETTLE'] || 1)
+SUBMIT_WAIT = Float(ENV['REX_DELEGATE_SUBMIT_WAIT'] || 5) # seconds for the typed message to appear
+SUBMIT_PAUSE = Float(ENV['REX_DELEGATE_SUBMIT_PAUSE'] || 1.5) # seconds around each Enter
+SUBMIT_TRIES = 3
 USAGE = <<~TEXT
   Usage:
     rex-delegate spawn --agent CLI [--label NAME] [--cwd DIR] [--tab] [BRIEF_FILE] [-- CLI_ARGS...]
@@ -168,9 +171,47 @@ def send_message(argv)
   report = File.join(run, 'report.md')
   File.rename(report, File.join(run, "report-#{turn}.md")) if File.exist?(report)
   # Rex types text literally and a newline submits it, so the message travels as a file.
-  rex!('send', '-b', block,
-       "Read #{run}/message-#{turn}.md and do what it asks. Then write your full report to #{report}.")
-  rex!('send-key', '-b', block, 'enter')
+  prompt = "Read #{run}/message-#{turn}.md and do what it asks. Then write your full report to #{report}."
+  rex!('send', '-b', block, prompt)
+  submit(block, prompt)
+end
+
+# The pane's recent text with all whitespace removed, so a prompt the TUI wrapped
+# across lines still matches.
+def screen_of(block)
+  out = rex!('capture', '-b', block, '--trim')
+  out.to_s.lines.last(80).join.gsub(/\s+/, '')
+end
+
+# What follows the prompt on screen. While the prompt sits unsent in the input
+# box this stays the same; once the agent takes it, new output appears after it.
+def after_prompt(block, marker)
+  screen = screen_of(block)
+  at = screen.rindex(marker)
+  at && screen[(at + marker.length)..]
+end
+
+# A TUI can read fast typing as a paste and drop an Enter that arrives during it
+# (Codex does), leaving the prompt unsent. Wait for the text to land, press
+# Enter, and press it again while nothing new has appeared after the prompt.
+def submit(block, prompt)
+  marker = prompt.gsub(/\s+/, '')
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + SUBMIT_WAIT
+  before = nil
+  until (before = after_prompt(block, marker)) || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    sleep 0.2
+  end
+  abort "rex-delegate: prompt not visible in #{block}. Check the pane before submitting." unless before
+
+  SUBMIT_TRIES.times do
+    sleep SUBMIT_PAUSE
+    rex!('send-key', '-b', block, 'enter')
+    sleep SUBMIT_PAUSE
+    now = after_prompt(block, marker)
+    return if now != before
+  end
+  abort "rex-delegate: the message may still be waiting unsent in #{block}. " \
+        'Check the pane and press Enter there if it is.'
 end
 
 case ARGV.shift

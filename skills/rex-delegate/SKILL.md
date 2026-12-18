@@ -38,4 +38,6 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    rex-delegate send "$run" message.md
    ```
 
+   `send` waits for the message to appear in the pane, presses Enter, and presses it again while the screen shows nothing new after the message. It exits non-zero if the message may still be unsent; check the pane then.
+
    After verifying the final report and completing any follow-ups, the caller must run `rex-delegate close "$run"` for each finished run, unless the user explicitly asks to keep it open. This closes the recorded block in either layout and preserves the report. Apply this rule for both Codex and Claude Code.
