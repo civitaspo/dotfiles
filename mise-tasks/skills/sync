@@ -16,6 +16,7 @@ SOURCES = [
   'nanaism/yomiyasu',
   'herdrdev/herdr/skills/herdr',
   'mattpocock/skills',
+  'vercel-labs/agent-skills/skills/react-best-practices',
   'vercel-labs/agent-skills/skills/web-design-guidelines',
   'cp-20/slide-craft'
 ].freeze
