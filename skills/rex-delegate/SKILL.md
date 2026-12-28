@@ -47,7 +47,7 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
 
 A **sealed run** produces results that you, the caller, are not allowed to see, such as data your client is not cleared for. The user reads them in the pane, and only status comes back to you.
 
-- **Brief:** say that the report carries status only, and that this overrides the kickoff prompt, which asks for every result in `report.md`. List the questions whose answers you need for the next step and have the report answer each with yes, no or unverified. Those answers let you continue without asking the user to read the pane for you.
+- **Brief:** say that the report carries status only, and that this overrides the kickoff prompt, which asks for every result in `report.md`. Repeat it in every `send` message, because `send` asks for a full report too. List the questions whose answers you need for the next step and have the report answer each with yes, no or unverified. Those answers let you continue without asking the user to read the pane for you.
 - **First message:** ask only for a connection check that returns no data, then have the agent stop. Meanwhile check where the agent's process connects. A provider setting moves the model calls, but the CLI can still send analytics and app traffic to its vendor. Send the real work once every destination is one the data may reach.
-- **Pane and session log:** once results can be on screen, filter every read down to status lines or headings, for example `rex capture ... | grep -oE "$headings"`.
+- **Reading back:** once results can exist, filter every read of the pane and session log down to status lines or headings, for example `rex capture ... | grep -oE "$headings"`. Step 4's check against files covers only files without results, so leave the agent's result files to the user.
 - **Close:** the pane may hold the only copy of the results. Close it after the user says they have what they need.
