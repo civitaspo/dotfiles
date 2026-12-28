@@ -11,7 +11,7 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
 
 ## Steps
 
-1. **Write the brief** to a file. It stands alone: the goal, the task, pointers to files instead of pasted content, how to verify, and what the report must contain. Done when a reader with no other context could do the task. Write it with your file-writing tool, not a shell heredoc. Hooks that inspect shell commands read a heredoc's text as part of the command and can block it.
+1. **Write the brief** to a file. It stands alone: the goal, the task, pointers to files instead of pasted content, how to verify, and what the report must contain. Done when a reader with no other context could do the task. Write it with your file-writing tool, not a shell heredoc. Hooks that inspect shell commands read a heredoc's text as part of the command and can block it. When you must not see the results yourself, make it a [sealed run](#sealed-runs).
 2. **Spawn** one run per agent. The command prints the run directory. Keep it.
 
    ```sh
@@ -32,7 +32,7 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    ```
 
    It prints one line per run and exits `0` when every run has a report. In Claude Code, start it as a background command and carry on with other work. Exit `2` means time ran out with runs still `running`: capture each such pane (`rex capture -b "$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV.fetch(0))).fetch("block")' "$run/run.json")" --trim | tail -30`). An agent that is still working gets another `wait`. An agent stopped at a trust or permission prompt needs the user: tell them which pane is waiting. Then start another `wait` in the background before your turn ends, with a `--for` of hours, not minutes. Nobody knows when they will answer, and once the `wait` has expired the report arrives with no one reading it. A Codex run can also stop at a safety notice (for example "This content can't be shown"). Reword the request with `send`, or close the run and spawn a fresh one. Exit `1` means a run printed `exited`: its agent ended with no report, and the capture shows why.
-4. **Read each `report.md`** and check its claims against the files before you rely on them. The report is the agent's own account.
+4. **Read each `report.md`** and check its claims against the files before you rely on them. The report is the agent's own account. When the user is to read something in the pane, have the agent put it in its final message under headings you name, because the TUI collapses tool output. Tell the user it is there only once you have found every heading. A full-screen TUI captures just the visible part, so look for missing headings in the agent's session log.
 5. **Follow up or close.** To continue with an agent that holds state worth keeping, send it another message and wait again. The previous report moves to `report-N.md`.
 
    ```sh
@@ -42,3 +42,12 @@ A **run** is one agent in its own Rex pane plus one directory. You write `brief.
    `send` waits for the message to appear in the pane, presses Enter, and presses it again while the screen shows nothing new after the message. It exits non-zero if the message may still be unsent; check the pane then.
 
    After verifying the final report and completing any follow-ups, the caller must run `rex-delegate close "$run"` for each finished run, unless the user explicitly asks to keep it open. This closes the recorded block in either layout and preserves the report. Apply this rule for both Codex and Claude Code.
+
+## Sealed runs
+
+A **sealed run** produces results that you, the caller, are not allowed to see, such as data your client is not cleared for. The user reads them in the pane, and only status comes back to you.
+
+- **Brief:** say that the report carries status only, and that this overrides the kickoff prompt, which asks for every result in `report.md`. List the questions whose answers you need for the next step and have the report answer each with yes, no or unverified. Those answers let you continue without asking the user to read the pane for you.
+- **First message:** ask only for a connection check that returns no data, then have the agent stop. Meanwhile check where the agent's process connects. A provider setting moves the model calls, but the CLI can still send analytics and app traffic to its vendor. Send the real work once every destination is one the data may reach.
+- **Pane and session log:** once results can be on screen, filter every read down to status lines or headings, for example `rex capture ... | grep -oE "$headings"`.
+- **Close:** the pane may hold the only copy of the results. Close it after the user says they have what they need.
