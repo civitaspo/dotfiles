@@ -1,26 +1,31 @@
 ---
-name: pstack-host
-description: Translate pstack skills (poteto-mode, arena, swarm, interrogate, setup-pstack, and their siblings) to Claude Code and Codex. Read before following any pstack skill outside Cursor.
+name: civitaspo-mode
+description: civitaspo's working style on top of pstack. Use for /civitaspo-mode or requests to work in civitaspo's style, and read before following any pstack skill (poteto-mode, arena, swarm, interrogate, setup-pstack, and their siblings) in Claude Code or Codex.
 ---
 
-# pstack outside Cursor
+# civitaspo mode
 
-pstack is written for Cursor. Follow each pstack skill as written and translate its Cursor terms with this page. Where a term has no translation here, do the step by hand and say so in your reply.
+pstack supplies the playbooks. This skill holds what civitaspo does differently and translates pstack's Cursor terms for Claude Code and Codex. Where it disagrees with a pstack skill, this skill wins. Where a Cursor term has no translation here, do the step by hand and say so in your reply.
+
+## Start
+
+1. Read [`worker.md`](worker.md). Its rules bind you as well as every agent you start.
+2. Started as a mode: read [`poteto-mode`](../poteto-mode/SKILL.md) in full and work under it. Reached from another pstack skill: go back to that skill and follow it with the changes below.
 
 ## Agents
 
-Every agent pstack tells you to start is a **rex-delegate** run: a `Task` subagent, a `poteto-agent`, a worker, runner, adversary, judge, or Project worker. Each one gets its own Rex pane that the user can watch. Load the **rex-delegate** skill for the commands. Your host's built-in subagents stay available for your own lookups.
+Every agent pstack tells you to start is a **rex-delegate** run: a `Task` subagent, a `poteto-agent`, a worker, runner, adversary, judge, or Project worker. Each one gets its own Rex pane that the user can watch.
 
 | pstack says | Here |
 | --- | --- |
-| kickoff, brief, subagent prompt | The run's brief file, first line included (`Read <path>/worker.md before anything else.`) |
+| kickoff, brief, subagent prompt | The run's brief file, opened with the two lines from `worker.md` |
 | `run_in_background: true` | Spawn every run, then one `rex-delegate wait` over all of them |
 | `subagent_type` | Nothing to set. A type that names an agent definition you cannot find: write its job into the brief |
 | `readonly: true` | Write "change no files" in the brief |
 | `environment: "cloud"`, `cloud_base_branch` | A local run in its own git worktree, created from that branch |
 | Resume a subagent | `rex-delegate send` to its run |
 
-Follow rex-delegate’s layout rule for each fan-out (split for one or two agents, dedicated tabs for three or more). After the final review or follow-up, the host runs `rex-delegate close` on each finished run unless the user requested an open pane.
+Follow rex-delegate's layout rule for each fan-out (split for one or two agents, dedicated tabs for three or more). After the final review or follow-up, the host runs `rex-delegate close` on each finished run unless the user requested an open pane.
 
 ## Models
 
@@ -42,6 +47,7 @@ For `/setup-pstack`, skip model detection. The valid slugs are the skill's own d
 
 | pstack says | Here |
 | --- | --- |
+| Run another pstack skill (`/name`, the **name** skill) | Read `../<name>/SKILL.md` and follow it. The host's skill tool refuses most pstack skills |
 | `AskQuestion` | Your host's question tool, or a plain question |
 | todolist tool | Your host's task list |
 | `/deslop`, `control-ui`, `control-cli` from `cursor-team-kit` | Not installed. Do the step by hand |

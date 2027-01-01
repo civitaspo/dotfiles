@@ -55,8 +55,12 @@ other private context. Such configuration belongs in the private repository
 `config/` into `~/.config/` (for example `~/.config/deck/` and
 `~/.config/herdr-linear-agent/`). Public skills live under `skills/` in this
 repository: OSS setup, `rex-delegate` (one coding agent starts another in a
-Rex pane and reads its report), and `pstack-host` (translates pstack's Cursor
-terms for Claude Code and Codex, without changing pstack). Personal skills
+Rex pane and reads its report), `civitaspo-mode` (civitaspo's working style on
+top of pstack, with pstack's Cursor terms translated for Claude Code and
+Codex), and the SOLID principles as `principle-*`. `civitaspo-mode` finds
+every installed `principle-*` skill by its `description` line, so a new
+principle needs no index entry. Keep that line on one line and start it with
+when the principle applies. Personal skills
 live in the private repository under `skills/`. `mise run skills` installs both repositories and the official skill
 repositories with the `skills` CLI into `~/.agents/skills/` and each agent's
 skill directory.
